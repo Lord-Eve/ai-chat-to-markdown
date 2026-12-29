@@ -649,7 +649,7 @@
           const marker = ordered ? `${i + 1}.` : '-';
           const nested = [];
           const flat = [];
-          // 列表项里的代码块要保持代码块，缩进到和列表项正文对齐；代码块之后的文字也留在它后面
+          // 列表项里的代码块要保持代码块，缩进到和列表项正文对齐；代码块、嵌套列表之后的文字留在它们后面
           const pad = indent + ' '.repeat(marker.length + 1);
           const padded = (t) => t.split('\n').map((l) => (l ? pad + l : l)).join('\n');
           let tail = null;
@@ -664,6 +664,7 @@
             if (isEl && /^(ul|ol)$/i.test(c.tagName)) {
               flushTail();
               nested.push(blockToMarkdown(c, depth + 1));
+              tail = [];
             } else if (isEl && (c.tagName === 'PRE' || c.querySelector('pre'))) {
               flushTail();
               nested.push(padded(blockToMarkdown(c)));
@@ -1274,6 +1275,9 @@
       // 不用 scrollTop + clientHeight >= scrollHeight 判断：倒序容器的 scrollTop 是相对底部的负数，那个条件永远不成立
       walk++;
       renumbered = false;
+      await waitDrafts();
+      guard();
+      grab();
       const step = Math.max(200, Math.floor(sc.clientHeight * 0.6));
       let bottom = 0;
       for (let i = 0; i < 3000 && bottom < 2; i++) {

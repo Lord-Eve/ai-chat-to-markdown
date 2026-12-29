@@ -20,9 +20,10 @@ const raw = (n) => n === 1 ? '**Answer** 1 raw raw raw raw raw raw raw raw raw r
 const done = (n) => '<div data-streamdown-chat-markdown=""><div data-markdown-row="">' + (n !== 1 ? '<p><strong>Answer</strong> ' + n + '</p>' :
   '<p><strong>Answer</strong> 1, see <a href="https://example.com/a"><span><img alt="" src="https://www.google.com/s2/favicons?domain=example.com&sz=32"></span><span>example.com</span></a>.</p>' +
   '<ol><li>Create a file:<div data-markdown-code=""><div><span><bdi>Bash</bdi></span><div data-pdf-exclude=""><button>Copy</button></div></div>' +
-  '<pre><code>echo a\n\necho b</code></pre></div>then run it.</li><li>Done</li></ol>' +
+  '<pre><code>echo a\n\necho b</code></pre></div>then run it.</li><li>Outer<ul><li>inner</li></ul>Next:<pre><code>ls</code></pre></li></ol>' +
   '<div data-markdown-table=""><table><thead><tr><th>A</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table><span data-pdf-exclude=""><button>Copy table</button></span></div>' +
-  '<p>render_generated_image</p><div data-testid="generated-image-row"><div role="status"><span>Image limit reached</span><span>You have used your image generations. Please try again later.</span></div></div>') +
+  '<p>render_generated_image</p><div data-testid="generated-image-row"><div role="status"><span>Image limit reached</span><span>You have used your image generations. Please try again later.</span></div></div>' +
+  '<div data-testid="generated-image-row"><div data-generated-image-tile=""><button aria-label="Open image"><img alt="cat"></button></div></div>') +
   '</div></div>';
 const ai = (n) => '<div id="response-a' + n + '"><div role="article" data-testid="assistant-message" data-message-bubble="">' + heading('Grok') +
   '<div data-testid="conversation-trace"><button data-testid="conversation-thought-toggle"><span>Thought for 14s</span></button></div>' +

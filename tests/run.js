@@ -447,8 +447,10 @@ const CASES = [
       assert.strictEqual(turns[0].ai, [
         '*（Thought for 14s）*', '',
         '**Answer** 1, see [example.com](https://example.com/a).', '',
-        '1. Create a file:', '   ```bash', '   echo a', '', '   echo b', '   ```', '   then run it.', '2. Done', '',
-        '| A |', '| --- |', '| 1 |',
+        '1. Create a file:', '   ```bash', '   echo a', '', '   echo b', '   ```', '   then run it.',
+        '2. Outer', '  - inner', '   Next:', '   ```', '   ls', '   ```', '',
+        '| A |', '| --- |', '| 1 |', '',
+        '![cat]',
       ].join('\n'));
     },
   },
