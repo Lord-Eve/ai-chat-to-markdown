@@ -425,6 +425,35 @@ const CASES = [
       });
     },
   },
+  {
+    name: 'Grok 新界面（2026 年末）：哈希类名、虚拟列表、回复先显示原始 Markdown 再换成排版好的',
+    url: 'https://grok.com/share/new-ui',
+    html: fixture('grok-plane.html'),
+    timeout: 60000,
+    async before(page) {
+      const n = await page.locator('[data-plane-row]').count();
+      assert.ok(n < 8, `模拟页应只挂载一部分消息，实际 ${n} 条`);
+    },
+    check(md, { title, turns }) {
+      assert.strictEqual(title, 'New Grok Test');
+      assert.strictEqual(turns.length, 12, '12 轮一轮不缺');
+      const file = '> *[附件：图片或文件，未随文本导出]*';
+      const users = { 2: 'line one\nline two', 3: `${file}\n\nQuestion 3`, 4: file };
+      turns.forEach((t, i) => {
+        const n = i + 1;
+        assert.strictEqual(t.user, users[n] || `Question ${n}`, `第 ${n} 轮用户`);
+        if (n > 1) assert.strictEqual(t.ai, `*（Thought for 14s）*\n\n**Answer** ${n}`, `第 ${n} 轮 AI`);
+      });
+      assert.strictEqual(turns[0].ai, [
+        '*（Thought for 14s）*', '',
+        '**Answer** 1, see [example.com](https://example.com/a).', '',
+        '1. Create a file:', '   ```bash', '   echo a', '', '   echo b', '   ```', '   then run it.',
+        '2. Outer', '  - inner', '   Next:', '   ```', '   ls', '   ```', '',
+        '| A |', '| --- |', '| 1 |', '',
+        '![cat]',
+      ].join('\n'));
+    },
+  },
 ];
 
 /* ---------- 运行 ---------- */

@@ -2,7 +2,7 @@
 // @name         AI 会话导出 Markdown（Claude / ChatGPT / Gemini / Grok）
 // @name:en      AI Chat to Markdown (Claude / ChatGPT / Gemini / Grok)
 // @namespace    https://github.com/Lord-Eve
-// @version      2.5.0
+// @version      2.5.1
 // @description  在 Claude、ChatGPT、Gemini、Grok 的会话页上一键导出逐轮 Markdown
 // @description:en  One-click export of Claude chats and share pages, ChatGPT, Gemini and Grok conversations to turn-by-turn Markdown
 // @author       Lord Eve
@@ -427,38 +427,100 @@
       test: () => location.hostname === 'grok.com',
       // Grok 的会话也是虚拟列表：只渲染视口附近的消息，滚走的会被卸载，要边滚边收集
       virtualized: true,
+      // 2026 年末改版后，类名全是哈希（grok-xxxx），角色写在 data-testid 里，下面称「新界面」；
+      // 旧界面（.message-bubble + 靠左靠右的排版类名）留作后备
       key(el) {
         const row = el.closest('[id^="response-"]');
-        return row ? row.id : null;
+        return row ? row.id : attr(el.closest('[data-plane-row]'), 'data-plane-row') || null;
       },
+      // 新界面先放一份没排版的原始 Markdown 纯文本，过一会儿才换成排版好的（里面有 data-markdown-row）
+      draft: (el) => Array.from(el.querySelectorAll('[data-response-markdown]'))
+        .some((n) => n.textContent.trim() && !n.querySelector('[data-markdown-row]')),
+      loadingMore: (sc) => attr(sc, 'aria-busy') === 'true' || spinnerVisible(sc, AD.collect()),
       loadFrom: 'top',
       attachNote: '图片或文件，未随文本导出',
       probes: [
+        '[data-plane-row]',
+        '[data-user-message-row]',
+        '[data-testid="user-message"]',
+        '[data-testid="assistant-message"]',
+        '[data-bubble-text]',
+        '[data-response-markdown]',
+        '[data-testid="conversation-trace"]',
+        '[data-testid="user-turn-attachments"]',
+        '[data-testid$="transcript-scroller"]',
         '.message-bubble',
         '[class*="items-end"] .message-bubble',
         '[class*="items-start"] .message-bubble',
         '.response-content-markdown',
       ],
       collect() {
-        // 用户消息靠右（items-end），AI 靠左（items-start）；只认完整类名，不认 md:items-end 之类的响应式变体
-        const list = Array.from(document.querySelectorAll('.message-bubble')).map((el) => {
-          let isUser = false;
-          for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
-            if (p.classList.contains('items-end')) { isUser = true; break; }
-            if (p.classList.contains('items-start')) break;
-          }
-          return { role: isUser ? 'user' : 'ai', el };
-        });
+        // 新界面：用户消息取整行，附件在气泡外面，只发图片时可能没有气泡
+        let list = [
+          ...Array.from(document.querySelectorAll('[data-user-message-row], [data-testid="user-message"]'))
+            .map((el) => ({ role: 'user', el })),
+          ...Array.from(document.querySelectorAll('[data-testid="assistant-message"]'))
+            .map((el) => ({ role: 'ai', el })),
+        ];
+        if (!list.length) {
+          // 旧界面：用户消息靠右（items-end），AI 靠左（items-start）；只认完整类名，不认 md:items-end 之类的响应式变体
+          list = Array.from(document.querySelectorAll('.message-bubble')).map((el) => {
+            let isUser = false;
+            for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+              if (p.classList.contains('items-end')) { isUser = true; break; }
+              if (p.classList.contains('items-start')) break;
+            }
+            return { role: isUser ? 'user' : 'ai', el };
+          });
+        }
         // 虚拟列表里的行可能按挂载先后排在 DOM 里，按屏幕上的位置排回去
         const top = (m) => m.el.getBoundingClientRect().top;
         return dropNested(list).sort((a, b) => top(a) - top(b));
       },
-      content: (el) => el.querySelector('.response-content-markdown') || el,
-      clean: () => {},
+      content(el, role) {
+        if (role === 'user') return el.querySelector('[data-bubble-text]') || el.querySelector('.response-content-markdown') || el;
+        const roots = Array.from(el.querySelectorAll('[data-response-markdown]'))
+          .filter((n) => !n.closest('[data-testid="conversation-trace"]'))
+          .map((n) => ({ el: n }));
+        if (!roots.length) return el.querySelector('.response-content-markdown') || el;
+        // 「Thought for 14s」在正文前面的折叠按钮里，取出来放在开头，交给下面的 tool 规则压成斜体小注
+        const box = document.createElement('div');
+        Array.from(el.querySelectorAll('[data-testid="conversation-trace"] button'))
+          .map((b) => b.textContent.trim())
+          .filter(isTool)
+          .forEach((t) => {
+            const p = document.createElement('p');
+            p.textContent = t;
+            box.appendChild(p);
+          });
+        dropNested(roots).forEach((m) => box.appendChild(m.el.cloneNode(true)));
+        return box;
+      },
+      clean(c) {
+        // 代码块的语言名写在标题栏里，挪到 code 的类名上，由下面的转换统一处理
+        c.querySelectorAll('[data-markdown-code]').forEach((card) => {
+          const code = card.querySelector('pre code');
+          const name = card.querySelector('bdi');
+          if (!code) return;
+          const lang = name ? name.textContent.trim().toLowerCase() : '';
+          if (/^[\w+#-]+$/.test(lang) && !/^(text|plaintext|code)$/.test(lang)) code.classList.add(`language-${lang}`);
+          card.replaceChildren(code.closest('pre'));
+        });
+        // 读屏标题（You / Grok）、思考过程、操作按钮、链接前的网站小图标
+        c.querySelectorAll(
+          '[data-no-copy], [data-pdf-exclude], [hidden], [data-testid="conversation-trace"], ' +
+          '[data-testid="user-message-actions"], a img[src*="/s2/favicons"]'
+        ).forEach((n) => n.remove());
+        // 生成的图片卡片只留图片，「Image limit reached」之类的提示不进正文
+        c.querySelectorAll('[data-testid="generated-image-row"]').forEach((n) => {
+          n.replaceWith(...n.querySelectorAll('[data-ai2md-img], img'));
+        });
+      },
       title() {
         return stripTitle(document.title, ['Shared Grok Conversation', 'Grok']);
       },
-      noise: [],
+      // 生成图片的位置上残留的内部标记
+      noise: [/^render_\w+_image$/],
       tool: [
         /^thought for\b.*/i,
         /^思考了.*/,
@@ -587,12 +649,33 @@
           const marker = ordered ? `${i + 1}.` : '-';
           const nested = [];
           const flat = [];
+          // 列表项里的代码块要保持代码块，缩进到和列表项正文对齐；代码块、嵌套列表之后的文字留在它们后面
+          const pad = indent + ' '.repeat(marker.length + 1);
+          const padded = (t) => t.split('\n').map((l) => (l ? pad + l : l)).join('\n');
+          let tail = null;
+          const text = (nodes) => nodes.map(inline).join('').replace(/\n{2,}/g, '\n').trim();
+          const flushTail = () => {
+            const t = tail ? text(tail) : '';
+            if (t) nested.push(padded(t));
+            if (tail) tail = [];
+          };
           Array.from(li.childNodes).forEach((c) => {
-            const isList = c.nodeType === Node.ELEMENT_NODE && /^(ul|ol)$/i.test(c.tagName);
-            (isList ? nested : flat).push(c);
+            const isEl = c.nodeType === Node.ELEMENT_NODE;
+            if (isEl && /^(ul|ol)$/i.test(c.tagName)) {
+              flushTail();
+              nested.push(blockToMarkdown(c, depth + 1));
+              tail = [];
+            } else if (isEl && (c.tagName === 'PRE' || c.querySelector('pre'))) {
+              flushTail();
+              nested.push(padded(blockToMarkdown(c)));
+              tail = [];
+            } else {
+              (tail || flat).push(c);
+            }
           });
-          const head = flat.map(inline).join('').replace(/\n{2,}/g, '\n').trim();
-          const sub = nested.map((n) => blockToMarkdown(n, depth + 1)).filter(Boolean).join('\n');
+          flushTail();
+          const head = text(flat);
+          const sub = nested.filter(Boolean).join('\n');
           return `${indent}${marker} ${head}${sub ? '\n' + sub : ''}`;
         }).join('\n');
       }
@@ -649,6 +732,7 @@
     '[data-testid^="file"]',
     'uploader-file-preview',
     '.file-preview',
+    '[data-testid="user-turn-attachments"]', // Grok
   ].join(', ');
 
   function renderMessage(el, role) {
@@ -1141,10 +1225,14 @@
           : null;
         const key = (AD.key && AD.key(m.el)) || attachmentKey || `${m.role}|${md.slice(0, 300)}`;
         const idx = AD.index ? AD.index(m.el) : null;
+        const draft = !!(AD.draft && AD.draft(m.el));
         const prev = seen.get(key);
         if (prev) {
-          // 同一条消息可能先挂载了半成品，保留渲染最完整的一次
-          if (md.length > prev.md.length) prev.md = md;
+          // 同一条消息可能先挂载了半成品，保留渲染最完整的一次；排版好的总是优先于没排版的原文
+          if (draft === prev.draft ? md.length > prev.md.length : prev.draft) {
+            prev.md = md;
+            prev.draft = draft;
+          }
           // 序号变了说明顶上又加载出了更早的消息，旧序号作废。
           // 这一趟往下收集里已经看过的又变了，说明这一趟收的序号不可信
           if (idx !== prev.idx) {
@@ -1157,9 +1245,21 @@
           prev.walk = walk;
           continue;
         }
-        seen.set(key, { role: m.role, md, note: item.note, idx, walk, seq: seq++ });
+        seen.set(key, { role: m.role, md, draft, note: item.note, idx, walk, seq: seq++ });
       }
       btn.textContent = `⏳ 已收集 ${seen.size} 条…`;
+    };
+
+    // 屏幕上还有没排版好的消息时等一会儿，最多 3 秒；等过一次没等到的消息不再等
+    const gaveUp = new Set();
+    const waitDrafts = async () => {
+      if (!AD.draft) return;
+      const pending = () => AD.collect().filter((m) => {
+        const b = m.el.getBoundingClientRect();
+        return b.bottom > 0 && b.top < innerHeight && AD.draft(m.el) && !gaveUp.has(AD.key(m.el));
+      });
+      for (let i = 0; i < 15 && pending().length; i++) await sleep(200);
+      pending().forEach((m) => gaveUp.add(AD.key(m.el)));
     };
 
     const t0 = Date.now();
@@ -1175,12 +1275,17 @@
       // 不用 scrollTop + clientHeight >= scrollHeight 判断：倒序容器的 scrollTop 是相对底部的负数，那个条件永远不成立
       walk++;
       renumbered = false;
+      await waitDrafts();
+      guard();
+      grab();
       const step = Math.max(200, Math.floor(sc.clientHeight * 0.6));
       let bottom = 0;
       for (let i = 0; i < 3000 && bottom < 2; i++) {
         const before = sc.scrollTop;
         sc.scrollTop = before + step;
         await sleep(300);
+        guard();
+        await waitDrafts();
         guard();
         grab();
         if (Math.abs(sc.scrollTop - before) < 1) bottom++;
@@ -1198,6 +1303,7 @@
     items.sort((a, b) => (useIdx ? a.idx - b.idx || a.seq - b.seq : a.seq - b.seq));
     trace.ms = Date.now() - t0;
     trace.items = items.length;
+    trace.drafts = items.filter((x) => x.draft).length;
     trace.useIdx = useIdx;
     log('虚拟列表收集完成，共', items.length, '条');
     return items;
