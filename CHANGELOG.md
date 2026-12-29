@@ -3,6 +3,14 @@
 格式参考 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.1.0/)，版本号遵循 [语义化版本](https://semver.org/lang/zh-CN/)。
 每个版本都有对应的 [GitHub Release](https://github.com/Lord-Eve/ai-chat-to-markdown/releases)。
 
+## [2.5.1] - 2026-12-29
+
+### 修复
+- **Grok 界面大改后导出失败，提示「没找到会话内容」。** 新界面的类名全部换成了哈希，原来靠类名找消息、靠左右对齐分角色的办法全部失效。现在改认 `data-testid` 等专用标记，不再依赖排版；旧界面的识别留作后备。
+- **Grok：新界面的回复会先显示没排版的原始 Markdown，再换成排版好的。** 收集时会等它换完，并总是以排版好的为准。
+- Grok：链接前的网站小图标、代码块和表格的工具栏、生成图片失败的提示不再混进正文；代码块保留语言名。
+- **列表项里的代码块被压成一行行内代码（所有平台）。** 现在保持为代码块，并缩进到列表项里。
+
 ## [2.5.0] - 2026-10-29
 
 ### 新增
@@ -93,6 +101,7 @@
 - Grok 角色判断只认完整类名，避开 `md:items-end` 这类响应式变体；标题去掉「| Shared Grok Conversation」后缀。
 - 工具提示只匹配 80 字以内的短行，不再吞掉以「Searched…」开头的正文。
 
+[2.5.1]: https://github.com/Lord-Eve/ai-chat-to-markdown/compare/v2.5.0...v2.5.1
 [2.5.0]: https://github.com/Lord-Eve/ai-chat-to-markdown/compare/v2.4.0...v2.5.0
 [2.4.0]: https://github.com/Lord-Eve/ai-chat-to-markdown/compare/v2.2.5...v2.4.0
 [2.3.1]: https://github.com/Lord-Eve/ai-chat-to-markdown/compare/v2.3.0...v2.3.1

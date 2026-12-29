@@ -1,0 +1,45 @@
+<!doctype html><html><head><meta charset="utf-8"><title>New Grok Test | Shared Grok Conversation</title>
+<style>body{margin:0}#sc{height:600px;overflow-y:auto}#rows{position:relative}[data-plane-row]{position:absolute;left:0;right:0;height:500px;overflow:hidden}</style></head>
+<body>
+<!-- Grok 2026 年末的新界面：类名全是哈希，角色在 data-testid 里；虚拟列表，行按挂载先后追加。
+     回复先显示没排版的原始 Markdown，0.7 秒后才换成排版好的。 -->
+<div id="sc" data-testid="share-transcript-scroller" aria-busy="false"><div id="rows"></div></div>
+<script>
+const N = 12, H = 500, sc = document.getElementById('sc'), rows = document.getElementById('rows'), mounted = new Map();
+rows.style.height = N * 2 * H + 'px';
+const heading = (t) => '<h2 class="grok-c342km" data-no-copy="true">' + t + '</h2>';
+const files = '<div data-testid="user-turn-attachments"><div data-user-media-tile=""><button aria-label="report.pdf"></button></div></div>';
+const user = (n) => {
+  const actions = '<div data-testid="user-message-actions"><button>Copy</button></div>';
+  const bubble = '<div role="article" data-testid="user-message" data-message-bubble="">' + heading('You') +
+    '<span data-bubble-text="">' + (n === 2 ? 'line one\nline two' : 'Question ' + n) + '</span>' + actions + '</div>';
+  // 第 3 轮：附件 + 文字；第 4 轮：只有附件，没有气泡
+  return '<div data-user-message-row="" id="response-u' + n + '">' + (n === 3 || n === 4 ? files : '') + (n === 4 ? '' : bubble) + '</div>';
+};
+const raw = (n) => n === 1 ? '**Answer** 1 raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw raw' : '**Answer** ' + n + ' with a long raw markdown tail';
+const done = (n) => '<div data-streamdown-chat-markdown=""><div data-markdown-row="">' + (n !== 1 ? '<p><strong>Answer</strong> ' + n + '</p>' :
+  '<p><strong>Answer</strong> 1, see <a href="https://example.com/a"><span><img alt="" src="https://www.google.com/s2/favicons?domain=example.com&sz=32"></span><span>example.com</span></a>.</p>' +
+  '<ol><li>Create a file:<div data-markdown-code=""><div><span><bdi>Bash</bdi></span><div data-pdf-exclude=""><button>Copy</button></div></div>' +
+  '<pre><code>echo a\n\necho b</code></pre></div>then run it.</li><li>Done</li></ol>' +
+  '<div data-markdown-table=""><table><thead><tr><th>A</th></tr></thead><tbody><tr><td>1</td></tr></tbody></table><span data-pdf-exclude=""><button>Copy table</button></span></div>' +
+  '<p>render_generated_image</p><div data-testid="generated-image-row"><div role="status"><span>Image limit reached</span><span>You have used your image generations. Please try again later.</span></div></div>') +
+  '</div></div>';
+const ai = (n) => '<div id="response-a' + n + '"><div role="article" data-testid="assistant-message" data-message-bubble="">' + heading('Grok') +
+  '<div data-testid="conversation-trace"><button data-testid="conversation-thought-toggle"><span>Thought for 14s</span></button></div>' +
+  '<div data-response-markdown="true"><div>' + raw(n) + '</div></div></div>' +
+  '<div data-testid="response-footer-actions"><button>60 sources</button></div></div>';
+function render() {
+  const lo = Math.max(0, Math.floor(sc.scrollTop / H) - 1), hi = Math.min(2 * N - 1, Math.floor((sc.scrollTop + 600) / H) + 1);
+  for (const [i, el] of mounted) if (i < lo || i > hi) { el.remove(); mounted.delete(i); }
+  for (let i = hi; i >= lo; i--) if (!mounted.has(i)) {
+    const n = Math.floor(i / 2) + 1, el = document.createElement('div');
+    el.setAttribute('data-plane-row', 'response:' + i);
+    el.style.top = i * H + 'px';
+    el.innerHTML = i % 2 ? ai(n) : user(n);
+    rows.appendChild(el); mounted.set(i, el);
+    if (i % 2) setTimeout(() => { el.querySelector('[data-response-markdown]').innerHTML = done(n); }, 700);
+  }
+}
+sc.addEventListener('scroll', render); render();
+</script>
+</body></html>
